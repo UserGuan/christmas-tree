@@ -117,6 +117,8 @@ export class MusicBox {
   async start() {
     this._init();
     if (!this.ctx) return false;
+    // 已在播放时重复调用（如解锁与前后台切换竞态）不再重置调度时间，避免音符堆叠
+    if (this.playing) return true;
     if (this.ctx.state === 'suspended') {
       // 无手势时部分浏览器的 resume() 会一直 pending，加超时避免挂起
       try {
@@ -150,7 +152,8 @@ export class MusicBox {
     if (!MELODIES[name]) return;
     this.song = name;
     this.step = 0;
-    if (this.ctx) this.nextTime = this.ctx.currentTime + 0.1;
+    // 已预排到未来 0.35s 的音符无法撤销，新曲目从其后接续，避免两曲重叠
+    if (this.ctx) this.nextTime = Math.max(this.nextTime, this.ctx.currentTime + 0.1);
   }
 
   chime() {
