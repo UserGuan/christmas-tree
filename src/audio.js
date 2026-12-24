@@ -44,6 +44,8 @@ export class MusicBox {
     this.step = 0;
     this.nextTime = 0;
     this.volume = 0.42;
+    // 已预排但尚未响起的音符，用于切曲目 / 暂停时精确静音
+    this.pending = [];
   }
 
   _init() {
@@ -95,19 +97,38 @@ export class MusicBox {
       osc.start(time);
       osc.stop(time + Math.max(0.5, dur * 1.7));
     }
+    return out;
+  }
+
+  // 已 start(time) 的振荡器无法撤销，但可取消其增益自动化，让未响的音符彻底静音
+  _cancelPending() {
+    if (!this.ctx) { this.pending.length = 0; return; }
+    for (const { out, time } of this.pending) {
+      if (time <= this.ctx.currentTime) continue;
+      try {
+        out.gain.cancelScheduledValues(time);
+        out.gain.setValueAtTime(0.0001, time);
+      } catch { /* 节点可能已被回收 */ }
+    }
+    this.pending.length = 0;
   }
 
   _schedule() {
     if (!this.playing || !this.ctx) return;
     const song = MELODIES[this.song];
     const beat = 60 / song.bpm;
+    // 定期清理已响过的记录，避免数组无限增长
+    if (this.pending.length > 64) {
+      this.pending = this.pending.filter(p => p.time > this.ctx.currentTime);
+    }
     while (this.nextTime < this.ctx.currentTime + 0.35) {
       const [midi, beats] = song.notes[this.step % song.notes.length];
-      this._strike(midiToFreq(midi), this.nextTime, beats * beat, 1);
+      const t = this.nextTime;
+      this.pending.push({ out: this._strike(midiToFreq(midi), t, beats * beat, 1), time: t });
       // 每 4 拍补一个轻柔的和弦低音
       if (this.step % 8 === 0) {
-        this._strike(midiToFreq(midi - 24), this.nextTime, beat * 3, 0.32);
-        this._strike(midiToFreq(midi - 17), this.nextTime, beat * 3, 0.2);
+        this.pending.push({ out: this._strike(midiToFreq(midi - 24), t, beat * 3, 0.32), time: t });
+        this.pending.push({ out: this._strike(midiToFreq(midi - 17), t, beat * 3, 0.2), time: t });
       }
       this.nextTime += beats * beat;
       this.step++;
@@ -143,6 +164,7 @@ export class MusicBox {
   stop() {
     this.playing = false;
     clearInterval(this.timer);
+    this._cancelPending();
     if (this.ctx && this.master) {
       this.master.gain.setTargetAtTime(0, this.ctx.currentTime, 0.12);
     }
@@ -152,8 +174,9 @@ export class MusicBox {
     if (!MELODIES[name]) return;
     this.song = name;
     this.step = 0;
-    // 已预排到未来 0.35s 的音符无法撤销，新曲目从其后接续，避免两曲重叠
-    if (this.ctx) this.nextTime = Math.max(this.nextTime, this.ctx.currentTime + 0.1);
+    // 静音旧曲目已预排的音符，新曲目立即从下一拍接续，无重叠拖尾
+    this._cancelPending();
+    if (this.ctx) this.nextTime = this.ctx.currentTime + 0.1;
   }
 
   chime() {
