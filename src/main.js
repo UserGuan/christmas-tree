@@ -212,39 +212,42 @@ function syncMusicUI() {
 }
 
 function installMusicUnlock() {
+  let active = true;
+  const events = ['pointerdown', 'keydown', 'touchstart', 'click'];
+  const detach = () => {
+    if (!active) return;
+    active = false;
+    events.forEach(evt => document.removeEventListener(evt, unlock, true));
+    if (removeUnlock === detach) removeUnlock = null;
+  };
   const unlock = async (e) => {
-    if (userMuted) { removeUnlock(); return; }
-    if (e.target && e.target.closest && e.target.closest('#music-toggle')) { removeUnlock(); return; }
+    if (!active || userMuted) { detach(); return; }
+    if (e.target && e.target.closest && e.target.closest('#music-toggle')) { detach(); return; }
     const ok = await music.start();
-    if (ok) {
+    if (ok && !userMuted && active) {
       musicOn = true;
       syncMusicUI();
-      removeUnlock();
+      detach();
     }
   };
   if (removeUnlock) removeUnlock();
-  document.addEventListener('pointerdown', unlock, true);
-  document.addEventListener('keydown', unlock, true);
-  removeUnlock = () => {
-    document.removeEventListener('pointerdown', unlock, true);
-    document.removeEventListener('keydown', unlock, true);
-    removeUnlock = null;
-  };
+  events.forEach(evt => document.addEventListener(evt, unlock, true));
+  removeUnlock = detach;
 }
 
 async function autoStartMusic() {
   if (userMuted) return;
-  // 未获得用户激活前不提前创建 AudioContext，等待首次交互立即自动播放
-  if (navigator.userActivation && !navigator.userActivation.hasBeenActive) {
-    musicOn = false;
+  // 页面加载即尝试自动播放；若被浏览器策略拦截，则首次交互立即解锁
+  await music.start();
+  if (userMuted) return;
+  if (music.playing) {
+    musicOn = true;
     syncMusicUI();
-    installMusicUnlock();
     return;
   }
-  const ok = await music.start();
-  musicOn = ok;
+  musicOn = false;
   syncMusicUI();
-  if (!ok) installMusicUnlock();
+  installMusicUnlock();
 }
 
 $('music-toggle').addEventListener('click', async () => {
@@ -257,7 +260,6 @@ $('music-toggle').addEventListener('click', async () => {
   } else {
     const ok = await music.start();
     musicOn = ok;
-    userMuted = !ok;
     syncMusicUI();
     if (!ok) installMusicUnlock();
   }
