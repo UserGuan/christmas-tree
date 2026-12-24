@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0310" />
+  <meta name="description" content="一棵会呼吸的 3D 圣诞树 · 交互式星夜光影，写下心愿并分享给重要的人" />
+  <title>Merry Christmas · 星夜圣诞树</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Noto+Serif+SC:wght@300;400;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three.module.js",
+      "three/addons/": "./vendor/addons/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="canvas-wrap" aria-label="3D 圣诞树场景"></div>
+
+  <div id="loading" role="status" aria-live="polite">
+    <div class="loader-ring"></div>
+    <p>正在点亮星光…</p>
+  </div>
+
+  <button id="intro-skip" class="skip-btn" type="button">跳过开场 →</button>
+
+  <section id="greeting" class="greeting" aria-label="圣诞祝福">
+    <p class="eyebrow">A LITTLE WISH FOR YOU</p>
+    <h1>Merry Christmas</h1>
+    <div class="divider"><span></span>✦<span></span></div>
+    <p id="wish-line1" class="wish-line1"></p>
+    <p id="wish-line2" class="wish-line2"></p>
+    <span id="wish-badge" class="wish-badge hidden">来自远方的专属祝福</span>
+    <div class="greeting-actions">
+      <button id="wish-open" class="pill primary" type="button">✦ 写下一句心愿</button>
+      <button id="copy-link" class="pill" type="button">分享祝福</button>
+    </div>
+  </section>
+
+  <p id="hint" class="hint">拖动旋转 · 滚轮缩放 · 点击树顶星星许愿</p>
+
+  <button id="panel-toggle" class="panel-toggle" type="button"
+          aria-label="展开或收起控制面板" aria-expanded="true">✧</button>
+
+  <aside id="panel" class="panel" aria-label="控制面板">
+    <div class="panel-head">
+      <span class="panel-title">✦ 星夜控制台</span>
+      <span class="panel-sub">INTERACTIVE CHRISTMAS TREE</span>
+    </div>
+
+    <div class="group">
+      <div class="group-label">光影主题 <small>THEME</small></div>
+      <div class="theme-grid">
+        <button class="theme-btn active" data-theme="rose" type="button"><i style="--sw:#ff4fa3"></i>玫瑰夜曲</button>
+        <button class="theme-btn" data-theme="emerald" type="button"><i style="--sw:#ffd166"></i>翡翠鎏金</button>
+        <button class="theme-btn" data-theme="aurora" type="button"><i style="--sw:#66f0ff"></i>极光冰晶</button>
+        <button class="theme-btn" data-theme="sapphire" type="button"><i style="--sw:#7dd3fc"></i>午夜星蓝</button>
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="group-label">八音盒 <small>MUSIC</small></div>
+      <button id="music-toggle" class="wide-btn" type="button"><span class="icon">♪</span><span class="label">开启八音盒</span></button>
+      <select id="song-select" class="select" aria-label="选择曲目">
+        <option value="jingle">Jingle Bells · 铃儿响叮当</option>
+        <option value="silent">Silent Night · 平安夜</option>
+      </select>
+    </div>
+
+    <div class="group">
+      <div class="group-label">互动 <small>ACTIONS</small></div>
+      <div class="btn-row">
+        <button id="wish-open-2" class="wide-btn" type="button">✧ 许愿</button>
+        <button id="shot" class="wide-btn" type="button">▣ 截图</button>
+      </div>
+      <div class="btn-row">
+        <button id="autorotate" class="wide-btn on" type="button">⟳ 自动旋转</button>
+        <button id="replay" class="wide-btn" type="button">↺ 重播开场</button>
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="group-label">画质 <small>QUALITY</small></div>
+      <div class="segmented">
+        <button data-quality="high" class="active" type="button">高</button>
+        <button data-quality="medium" type="button">中</button>
+        <button data-quality="low" type="button">低</button>
+      </div>
+    </div>
+
+    <p class="panel-foot">Made with ♥ &amp; Three.js · 可自由部署到 GitHub Pages</p>
+  </aside>
+
+  <div id="wish-dialog" class="dialog hidden" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+    <form id="wish-form" class="dialog-card">
+      <button id="wish-close" class="dialog-close" type="button" aria-label="关闭">×</button>
+      <p class="eyebrow">MAKE A WISH</p>
+      <h2 id="dialog-title">把心愿挂上圣诞树</h2>
+      <p class="dialog-desc">写下想说的话，点亮星光，并生成一条可以发给 Ta 的专属链接。</p>
+      <label for="wish-message">祝福语</label>
+      <textarea id="wish-message" maxlength="120" rows="3" placeholder="愿今夜的星光，落进你所有的心愿里…"></textarea>
+      <label for="wish-from">署名（可选）</label>
+      <input id="wish-from" type="text" maxlength="40" placeholder="来自 ……" />
+      <button class="pill primary submit" type="submit">✦ 点亮心愿</button>
+    </form>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
