@@ -7,9 +7,7 @@
   <meta name="description" content="一棵会呼吸的 3D 圣诞树 · 交互式星夜光影，写下心愿并分享给重要的人" />
   <title>Merry Christmas · 星夜圣诞树</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTQiIGZpbGw9IiMxMjA3MTYiLz48cGF0aCBkPSJNMzIgOGw1LjYgMTUuOEw1NCAyOS40bC0xMi44IDEwLjRMNDUgNTcgMzIgNDggMTkgNTdsMy44LTE3LjJMMTAgMjkuNGwxNi40LTUuNnoiIGZpbGw9IiNmZjhhYzgiLz48L3N2Zz4=" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Noto+Serif+SC:wght@300;400;600&display=swap" rel="stylesheet" />
+  <link rel="preload" href="./vendor/fonts/great-vibes-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="./styles.css" />
   <script type="importmap">
   {
@@ -57,7 +55,7 @@
     <div class="group">
       <div class="group-label">光影主题 <small>THEME</small></div>
       <div class="theme-grid">
-        <button class="theme-btn active" data-theme="rose" type="button"><i style="--sw:#ff4fa3"></i>玫瑰夜曲</button>
+        <button class="theme-btn" data-theme="rose" type="button"><i style="--sw:#ff4fa3"></i>玫瑰夜曲</button>
         <button class="theme-btn" data-theme="emerald" type="button"><i style="--sw:#ffd166"></i>翡翠鎏金</button>
         <button class="theme-btn" data-theme="aurora" type="button"><i style="--sw:#66f0ff"></i>极光冰晶</button>
         <button class="theme-btn" data-theme="sapphire" type="button"><i style="--sw:#7dd3fc"></i>午夜星蓝</button>
@@ -88,7 +86,7 @@
     <div class="group">
       <div class="group-label">画质 <small>QUALITY</small></div>
       <div class="segmented">
-        <button data-quality="high" class="active" type="button">高</button>
+        <button data-quality="high" type="button">高</button>
         <button data-quality="medium" type="button">中</button>
         <button data-quality="low" type="button">低</button>
       </div>
