@@ -118,9 +118,10 @@ button { cursor: pointer; }
   background: var(--glass); border: 1px solid var(--line);
   backdrop-filter: blur(20px) saturate(1.2);
   box-shadow: 0 18px 60px rgba(0,0,0,0.42), inset 0 1px 0 rgba(255,255,255,0.08);
-  transition: opacity 0.32s ease, transform 0.32s cubic-bezier(.2,.8,.2,1);
+  visibility: visible;
+  transition: opacity 0.32s ease, transform 0.32s cubic-bezier(.2,.8,.2,1), visibility 0.32s ease;
 }
-.panel.collapsed { opacity: 0; transform: translateX(20px) scale(0.97); pointer-events: none; }
+.panel.collapsed { opacity: 0; visibility: hidden; transform: translateX(20px) scale(0.97); pointer-events: none; }
 .panel::-webkit-scrollbar { width: 4px; }
 .panel::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.18); border-radius: 4px; }
 .panel-head { margin-bottom: 18px; }
