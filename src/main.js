@@ -21,7 +21,7 @@ const smooth = (t, a, b) => {
 };
 
 const params = new URLSearchParams(location.search);
-let themeKey = THEMES[params.get('theme')] ? params.get('theme') : 'rose';
+const themeKey = THEMES[params.get('theme')] ? params.get('theme') : 'rose';
 let portrait = innerWidth / innerHeight < 0.85;
 let lookTargetY = portrait ? 3.9 : 4.9;
 
@@ -37,7 +37,7 @@ function detectQuality() {
   if (smallScreen || portrait || weakDevice) return 'medium';
   return 'high';
 }
-let qualityKey = detectQuality();
+const qualityKey = detectQuality();
 let currentTheme = THEMES[themeKey];
 let quality = QUALITY[qualityKey];
 
@@ -135,14 +135,23 @@ initComposer();
 // ---------- WebGL 上下文丢失恢复 ----------
 // 移动设备切后台、显卡驱动重置等情况下上下文可能被系统回收，需阻止默认行为并重建后期链路
 let contextLost = false;
+let restoreTimer = null;
 const loadingText = $('loading').querySelector('p');
 renderer.domElement.addEventListener('webglcontextlost', (e) => {
   e.preventDefault();
   contextLost = true;
   loadingText.textContent = '正在重新点亮星光…';
   $('loading').classList.remove('done');
+  // 驱动崩溃等情况下浏览器可能永不派发 restored，兜底解除遮罩，避免页面被永久锁死
+  clearTimeout(restoreTimer);
+  restoreTimer = setTimeout(() => {
+    if (!contextLost) return;
+    $('loading').classList.add('done');
+    toast('画面未能自动恢复，请刷新页面重试');
+  }, 8000);
 }, false);
 renderer.domElement.addEventListener('webglcontextrestored', () => {
+  clearTimeout(restoreTimer);
   // Three.js 会自行重建材质 / 几何体等内部资源；EffectComposer 的渲染目标需重新创建
   initComposer();
   composer.setPixelRatio(Math.min(devicePixelRatio, quality.dpr));
@@ -188,7 +197,10 @@ function finishIntro() {
   $('hint').classList.add('visible');
 }
 
+let currentWish = { message: '', from: '' };
 function applyWish(message, from, updateHash = true) {
+  // 用独立状态保存原始值，避免从渲染文本反推（无署名时会误取到默认文案）
+  currentWish = { message: message || '', from: from || '' };
   const l1 = $('wish-line1');
   const l2 = $('wish-line2');
   const badge = $('wish-badge');
@@ -211,7 +223,6 @@ else applyWish('', '', false);
 // ---------- 主题切换 ----------
 function applyTheme(key) {
   if (!THEMES[key]) return;
-  themeKey = key;
   currentTheme = THEMES[key];
   tree.setTheme(currentTheme);
   particles.setTheme(currentTheme);
@@ -234,7 +245,6 @@ document.querySelectorAll('[data-quality]').forEach(b => {
 // ---------- 画质切换 ----------
 function applyQuality(key) {
   if (!QUALITY[key]) return;
-  qualityKey = key;
   quality = QUALITY[key];
   const dpr = Math.min(devicePixelRatio, quality.dpr);
   renderer.setPixelRatio(dpr);
@@ -357,6 +367,7 @@ $('replay').addEventListener('click', () => {
   introDone = false;
   controls.enabled = false;
   $('greeting').classList.remove('visible');
+  $('hint').classList.remove('visible');
   $('intro-skip').classList.remove('hidden');
   camera.position.copy(startCam);
   controls.target.set(0, lookTargetY, 0);
@@ -372,8 +383,8 @@ $('panel-toggle').setAttribute('aria-expanded', 'false');
 // 许愿对话框
 function openWish() {
   $('wish-dialog').classList.remove('hidden');
-  $('wish-message').value = $('wish-line1').textContent === DEFAULT_WISH.line1 ? '' : $('wish-line1').textContent;
-  $('wish-from').value = $('wish-badge').classList.contains('hidden') ? '' : $('wish-line2').textContent.replace(/^——\s*/, '');
+  $('wish-message').value = currentWish.message;
+  $('wish-from').value = currentWish.from;
   setTimeout(() => $('wish-message').focus(), 60);
 }
 $('wish-open').addEventListener('click', openWish);
