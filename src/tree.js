@@ -43,7 +43,7 @@ export function radiusAt(y) {
   return TREE.baseRadius * Math.pow(1 - t, 0.92);
 }
 
-function spiralCurve(turns, yStart, yEnd, radiusOffset, phase, rnd) {
+function spiralCurve(turns, yStart, yEnd, radiusOffset, phase) {
   const pts = [];
   const steps = 180;
   for (let i = 0; i <= steps; i++) {
@@ -243,7 +243,7 @@ export function createTree(theme, quality) {
   const wires = [];
 
   for (let s = 0; s < 3; s++) {
-    const curve = spiralCurve(6.5 + s * 0.6, 0.95, 9.35, 0.14 + s * 0.05, s * 2.1, rnd);
+    const curve = spiralCurve(6.5 + s * 0.6, 0.95, 9.35, 0.14 + s * 0.05, s * 2.1);
     const wire = new THREE.Mesh(new THREE.TubeGeometry(curve, 220, 0.011, 5, false), wireMat);
     group.add(wire);
     wires.push(wire);
@@ -300,7 +300,7 @@ export function createTree(theme, quality) {
   // ---------- 4. 螺旋极光丝带 ----------
   const ribbonMats = [];
   for (let i = 0; i < 2; i++) {
-    const curve = spiralCurve(4.2 + i * 0.9, 0.9, 9.25, 0.26 + i * 0.08, i * 3.14, rnd);
+    const curve = spiralCurve(4.2 + i * 0.9, 0.9, 9.25, 0.26 + i * 0.08, i * 3.14);
     const mat = new THREE.ShaderMaterial({
       vertexShader: ribbonVertex,
       fragmentShader: ribbonFragment,
@@ -377,9 +377,6 @@ export function createTree(theme, quality) {
     { x: 0.25, z: 2.45, s: 0.52, col: 1 },
     { x: -0.85, z: -2.15, s: 0.62, col: 2 },
   ];
-  const giftBoxMats = [];
-  const giftRibbonMats = [];
-  const giftEdgeMats = [];
   for (const spec of giftSpecs) {
     const g = new THREE.Group();
     const s = spec.s;
@@ -411,7 +408,6 @@ export function createTree(theme, quality) {
     g.rotation.y = rnd() * 0.8;
     group.add(g);
     gifts.push({ group: g, boxMat, ribMat, edgeMat, col: spec.col });
-    giftBoxMats.push(boxMat); giftRibbonMats.push(ribMat); giftEdgeMats.push(edgeMat);
   }
 
   // ---------- 7. 地面光晕 ----------
