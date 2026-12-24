@@ -6,7 +6,10 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 
-import { THEMES, QUALITY, DEFAULT_WISH, readWishFromURL, buildWishHash } from './config.js';
+import {
+  THEMES, QUALITY, DEFAULT_WISH, WISH_LIMIT,
+  readWishFromURL, buildWishHash, normalizeWishText,
+} from './config.js';
 import { skyVertex, skyFragment, gradeShader } from './shaders.js';
 import { createTree } from './tree.js';
 import { createParticles } from './particles.js';
@@ -31,7 +34,10 @@ const smooth = (t, a, b) => {
 };
 
 const params = new URLSearchParams(location.search);
-const themeKey = THEMES[params.get('theme')] ? params.get('theme') : 'rose';
+let themeKey = THEMES[params.get('theme')] ? params.get('theme') : 'rose';
+// 仅当用户主动切换过主题 / 画质，才把对应参数固化进 URL，保证分享链接复现当前体验
+let themeExplicit = params.has('theme') && THEMES[params.get('theme')];
+let qualityExplicit = params.has('quality') && QUALITY[params.get('quality')];
 let portrait = innerWidth / innerHeight < 0.85;
 let lookTargetY = portrait ? 3.9 : 4.9;
 
@@ -47,7 +53,7 @@ function detectQuality() {
   if (smallScreen || portrait || weakDevice) return 'medium';
   return 'high';
 }
-const qualityKey = detectQuality();
+let qualityKey = detectQuality();
 let currentTheme = THEMES[themeKey];
 let quality = QUALITY[qualityKey];
 
@@ -131,7 +137,12 @@ scene.add(tree.group, particles.group);
 // ---------- 后期处理 ----------
 let composer, bloomPass, gradePass;
 function initComposer() {
-  if (composer) composer.dispose();
+  if (composer) {
+    // EffectComposer.dispose() 只释放自身两个 render target，passes 持有的
+    // bloom 多级渲染目标 / 材质需单独释放，否则上下文恢复时会累积 GPU 显存
+    composer.passes.forEach(p => { if (p.dispose) p.dispose(); });
+    composer.dispose();
+  }
   composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
   bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), quality.bloom, 0.55, 0.42);
@@ -208,6 +219,19 @@ function finishIntro() {
 }
 
 let currentWish = { message: '', from: '' };
+
+// 统一把主题、画质与祝福同步进地址栏：复制当前链接即可完整复现此刻的画面
+function syncURL() {
+  const p = new URLSearchParams(location.search);
+  if (themeExplicit) p.set('theme', themeKey);
+  if (qualityExplicit) p.set('quality', qualityKey);
+  const q = p.toString();
+  try {
+    history.replaceState(null, '', location.pathname + (q ? '?' + q : '') +
+      buildWishHash(currentWish.message, currentWish.from));
+  } catch { /* 受限上下文无法改写地址时，静默保持原链接 */ }
+}
+
 function applyWish(message, from, updateHash = true) {
   // 用独立状态保存原始值，避免从渲染文本反推（无署名时会误取到默认文案）
   currentWish = { message: message || '', from: from || '' };
@@ -225,16 +249,19 @@ function applyWish(message, from, updateHash = true) {
   }
   // 长祝福时收敛标题与间距，避免竖屏把文字区顶到画面上部
   $('greeting').dataset.wish = message.length > 72 ? 'long' : message.length > 34 ? 'medium' : 'short';
-  if (updateHash) {
-    history.replaceState(null, '', location.pathname + location.search + buildWishHash(message, from));
-  }
+  if (updateHash) syncURL();
 }
-if (shareWish) applyWish(shareWish.message, shareWish.from, false);
-else applyWish('', '', false);
+if (shareWish) {
+  applyWish(shareWish.message, shareWish.from, false);
+  // 入参被截断 / 清洗后，把地址栏收敛为规范短链接，避免超长链接被再次复制传播
+  if (location.hash !== buildWishHash(shareWish.message, shareWish.from)) syncURL();
+} else applyWish('', '', false);
 
 // ---------- 主题切换 ----------
-function applyTheme(key) {
+function applyTheme(key, sync = true) {
   if (!THEMES[key]) return;
+  themeKey = key;
+  if (sync) { themeExplicit = true; syncURL(); }
   currentTheme = THEMES[key];
   tree.setTheme(currentTheme);
   particles.setTheme(currentTheme);
@@ -249,14 +276,16 @@ function applyTheme(key) {
     b.classList.toggle('active', b.dataset.theme === key);
   });
 }
-applyTheme(themeKey);
+applyTheme(themeKey, false);
 document.querySelectorAll('[data-quality]').forEach(b => {
   b.classList.toggle('active', b.dataset.quality === qualityKey);
 });
 
 // ---------- 画质切换 ----------
-function applyQuality(key) {
+function applyQuality(key, sync = true) {
   if (!QUALITY[key]) return;
+  qualityKey = key;
+  if (sync) { qualityExplicit = true; syncURL(); }
   quality = QUALITY[key];
   const dpr = Math.min(devicePixelRatio, quality.dpr);
   renderer.setPixelRatio(dpr);
@@ -282,11 +311,12 @@ const music = new MusicBox();
 let musicOn = false;
 let userMuted = false;
 let removeUnlock = null;
+let awaitingUnlock = false; // 仅在浏览器拦截自动播放、正等待首次手势时为真
 
 function syncMusicUI() {
   $('music-toggle').classList.toggle('on', musicOn);
   $('music-toggle').querySelector('.label').textContent = musicOn ? '暂停八音盒' : '开启八音盒';
-  $('hint').textContent = musicOn
+  $('hint').textContent = (musicOn || !awaitingUnlock)
     ? '拖动旋转 · 滚轮缩放 · 点击树顶星星许愿'
     : '拖动旋转 · 滚轮缩放 · 点击任意处开启八音盒 ♪';
 }
@@ -299,6 +329,8 @@ function installMusicUnlock() {
     active = false;
     events.forEach(evt => document.removeEventListener(evt, unlock, true));
     if (removeUnlock === detach) removeUnlock = null;
+    awaitingUnlock = false;
+    syncMusicUI();
   };
   const unlock = async (e) => {
     if (!active || userMuted) { detach(); return; }
@@ -313,6 +345,8 @@ function installMusicUnlock() {
   if (removeUnlock) removeUnlock();
   events.forEach(evt => document.addEventListener(evt, unlock, true));
   removeUnlock = detach;
+  awaitingUnlock = true;
+  syncMusicUI();
 }
 
 async function autoStartMusic() {
@@ -338,6 +372,8 @@ $('music-toggle').addEventListener('click', async () => {
     userMuted = true;
     syncMusicUI();
   } else {
+    // 手动重新开启后必须清除静音标记，否则后续前后台恢复与手势解锁都会被误判为「用户已静音」
+    userMuted = false;
     const ok = await music.start();
     musicOn = ok;
     syncMusicUI();
@@ -353,12 +389,15 @@ document.addEventListener('visibilitychange', async () => {
     if (music.playing) {
       music.stop();
       suspendedByVisibility = true;
+      musicOn = false;
+      syncMusicUI();
     }
   } else if (suspendedByVisibility && !userMuted) {
     suspendedByVisibility = false;
     const ok = await music.start();
     musicOn = ok;
     syncMusicUI();
+    if (!ok) installMusicUnlock();
   } else {
     suspendedByVisibility = false;
   }
@@ -441,21 +480,36 @@ wishDialog.addEventListener('click', (e) => {
 document.addEventListener('keydown', trapWishFocus);
 $('wish-form').addEventListener('submit', (e) => {
   e.preventDefault();
-  const msg = $('wish-message').value.trim().slice(0, 120);
-  const from = $('wish-from').value.trim().slice(0, 40);
+  const msg = normalizeWishText($('wish-message').value, WISH_LIMIT.message);
+  const from = normalizeWishText($('wish-from').value, WISH_LIMIT.from);
   applyWish(msg, from);
   particles.triggerBurst(new THREE.Vector3(0, 6.4, 0), elapsed);
   music.chime();
   closeWish();
   toast(msg ? '心愿已点亮，祝福链接已生成 ✨' : '已恢复默认祝福');
 });
-$('copy-link').addEventListener('click', async () => {
+
+// 非安全上下文 / 权限被拒时用 execCommand 兜底，保证本地预览也能复制
+async function copyText(text) {
   try {
-    await navigator.clipboard.writeText(location.href);
-    toast('分享链接已复制，发给 Ta 吧');
-  } catch {
-    toast('请直接复制浏览器地址栏链接');
-  }
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch { /* 落到下方兜底 */ }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.cssText = 'position:fixed;top:-1000px;left:-1000px;opacity:0';
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { /* 不支持时提示手动复制 */ }
+  ta.remove();
+  return ok;
+}
+$('copy-link').addEventListener('click', async () => {
+  toast(await copyText(location.href) ? '分享链接已复制，发给 Ta 吧' : '请直接复制浏览器地址栏链接');
 });
 
 let toastTimer;
@@ -490,6 +544,51 @@ $('shot').addEventListener('click', () => {
   captureRequested = true;
 });
 
+// 按可用宽度逐字断行，最多 maxLines 行，超出的部分用省略号收尾
+function wrapWishText(ctx, text, maxWidth, maxLines) {
+  const lines = [];
+  let line = '';
+  for (const ch of text) {
+    if (line && ctx.measureText(line + ch).width > maxWidth) {
+      lines.push(line);
+      line = ch;
+      if (lines.length === maxLines) break;
+    } else {
+      line += ch;
+    }
+  }
+  if (lines.length < maxLines && line) lines.push(line);
+  if (lines.length === maxLines && lines.join('').length < text.length) {
+    let last = lines[maxLines - 1];
+    while (last && ctx.measureText(last + '…').width > maxWidth) last = last.slice(0, -1);
+    lines[maxLines - 1] = last + '…';
+  }
+  return lines;
+}
+
+function downloadCanvas(canvas) {
+  const trigger = (href, revoke) => {
+    const a = document.createElement('a');
+    a.download = 'christmas-tree-wish.png';
+    a.href = href;
+    // 部分浏览器要求元素在文档中才会触发下载
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    if (revoke) setTimeout(() => URL.revokeObjectURL(href), 60000);
+    toast('圣诞树截图已保存');
+  };
+  if (canvas.toBlob) {
+    // 异步编码，避免高 DPI 大图走 toDataURL 生成几十 MB base64 并阻塞主线程
+    canvas.toBlob((blob) => {
+      if (blob) trigger(URL.createObjectURL(blob), true);
+      else toast('截图保存失败，请重试');
+    }, 'image/png');
+  } else {
+    trigger(canvas.toDataURL('image/png'), false);
+  }
+}
+
 function composeScreenshot() {
   const w = renderer.domElement.width;
   const h = renderer.domElement.height;
@@ -497,37 +596,52 @@ function composeScreenshot() {
   out.width = w; out.height = h;
   const ctx = out.getContext('2d');
   ctx.drawImage(renderer.domElement, 0, 0);
-  const scale = w / 1600;
+  // 横屏按短边、竖屏按宽度取排版基准，两种比例的截图文字都能保持合适字号
+  const portraitShot = h > w;
+  const scale = (portraitShot ? w : Math.min(w, h)) / (portraitShot ? 620 : 1000);
   ctx.save();
   ctx.scale(scale, scale);
   const W = w / scale, H = h / scale;
-  const grad = ctx.createLinearGradient(W * 0.55, 0, W, 0);
+  // 竖屏文字区横跨大半幅宽度，暗色背板相应左移，保证长祝福始终有足够对比度
+  const gradStart = portraitShot ? W * 0.12 : W * 0.55;
+  const grad = ctx.createLinearGradient(gradStart, 0, W, 0);
   grad.addColorStop(0, 'rgba(0,0,0,0)');
   grad.addColorStop(1, 'rgba(0,0,0,0.35)');
   ctx.fillStyle = grad;
-  ctx.fillRect(W * 0.55, 0, W * 0.45, H);
+  ctx.fillRect(gradStart, 0, W - gradStart, H);
   ctx.textAlign = 'right';
-  ctx.fillStyle = '#fff4f8';
-  ctx.font = 'italic 64px "Brush Script MT", "Segoe Script", cursive';
-  ctx.fillText('Merry Christmas', W - 80, H - 190);
-  // 超长祝福自动缩小字号，避免文字溢出到树体上
+
+  // 长祝福先收敛字号，再自动换行；行数增加时标题随之上移，始终不重叠
   const wishText = $('wish-line1').textContent;
+  const maxWidth = W * (portraitShot ? 0.82 : 0.46);
+  const maxLines = portraitShot ? 5 : 4;
   let wishSize = 26;
-  ctx.font = wishSize + 'px "Songti SC", "Noto Serif SC", serif';
-  while (ctx.measureText(wishText).width > W * 0.46 && wishSize > 14) {
+  const setWishFont = () => { ctx.font = wishSize + 'px "Songti SC", "Noto Serif SC", serif'; };
+  setWishFont();
+  while (ctx.measureText(wishText).width > maxWidth * (maxLines - 0.2) && wishSize > 13) {
     wishSize -= 2;
-    ctx.font = wishSize + 'px "Songti SC", "Noto Serif SC", serif';
+    setWishFont();
   }
-  ctx.fillText(wishText, W - 80, H - 130);
+  const lines = wrapWishText(ctx, wishText, maxWidth, maxLines);
+  const lineH = wishSize * 1.55;
+  const firstBaseline = H - 130 - (lines.length - 1) * lineH;
+  ctx.fillStyle = '#fff4f8';
+  // 花体字在不同系统上的 fallback 宽度差异很大，按可用宽度自适应，避免竖屏截图左侧被裁
+  let titleSize = 64;
+  const setTitleFont = () => { ctx.font = `italic ${titleSize}px "Brush Script MT", "Segoe Script", cursive`; };
+  setTitleFont();
+  while (ctx.measureText('Merry Christmas').width > W - 160 && titleSize > 34) {
+    titleSize -= 4;
+    setTitleFont();
+  }
+  ctx.fillText('Merry Christmas', W - 80, firstBaseline - lineH - 36);
+  setWishFont();
+  lines.forEach((ln, i) => ctx.fillText(ln, W - 80, firstBaseline + i * lineH));
   ctx.font = '20px Georgia, serif';
   ctx.fillStyle = 'rgba(255,255,255,0.8)';
   ctx.fillText($('wish-line2').textContent, W - 80, H - 92);
   ctx.restore();
-  const a = document.createElement('a');
-  a.download = 'christmas-tree-wish.png';
-  a.href = out.toDataURL('image/png');
-  a.click();
-  toast('圣诞树截图已保存');
+  downloadCanvas(out);
 }
 
 // ---------- 自适应 ----------

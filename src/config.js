@@ -77,16 +77,27 @@ export const DEFAULT_WISH = {
   line2: 'May this winter be kind to you.',
 };
 
+export const WISH_LIMIT = { message: 120, from: 40 };
+
+// 统一清洗：控制字符（换行等）会破坏截图排版，超长文本会拖慢 DOM 与截图测量
+export function normalizeWishText(text, max) {
+  return String(text || '')
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, max);
+}
+
 export function readWishFromURL() {
   try {
     // URLSearchParams 自身会解码一次，切勿先 decodeURIComponent，否则祝福语中的 & / % 会被二次解析破坏
     const hash = location.hash.replace(/^#/, '');
     if (!hash) return null;
     const params = new URLSearchParams(hash);
-    const message = params.get('wish');
-    const from = params.get('from');
+    const message = normalizeWishText(params.get('wish'), WISH_LIMIT.message);
+    const from = normalizeWishText(params.get('from'), WISH_LIMIT.from);
     if (!message && !from) return null;
-    return { message: message || '', from: from || '' };
+    return { message, from };
   } catch {
     return null;
   }

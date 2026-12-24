@@ -110,7 +110,6 @@ function heartCurve(scale = 0.055) {
 export function createTree(theme, quality) {
   const rnd = mulberry32(20251224);
   const group = new THREE.Group();
-  const c = new THREE.Color();
 
   // ---------- 1. 树干 ----------
   const trunkMat = new THREE.MeshStandardMaterial({
@@ -240,13 +239,11 @@ export function createTree(theme, quality) {
     color: theme.accent, transparent: true, opacity: 0.22,
     blending: THREE.AdditiveBlending, depthWrite: false,
   });
-  const wires = [];
 
   for (let s = 0; s < 3; s++) {
     const curve = spiralCurve(6.5 + s * 0.6, 0.95, 9.35, 0.14 + s * 0.05, s * 2.1);
     const wire = new THREE.Mesh(new THREE.TubeGeometry(curve, 220, 0.011, 5, false), wireMat);
     group.add(wire);
-    wires.push(wire);
     const count = 115;
     for (let i = 0; i < count; i++) {
       const u = i / count;

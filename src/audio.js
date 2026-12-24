@@ -46,6 +46,8 @@ export class MusicBox {
     this.volume = 0.42;
     // 已预排但尚未响起的音符，用于切曲目 / 暂停时精确静音
     this.pending = [];
+    // 启动过程可能由「自动播放 / 手势解锁 / 前后台恢复」并发触发，用同一 Promise 收敛
+    this._starting = null;
   }
 
   _init() {
@@ -117,11 +119,21 @@ export class MusicBox {
     if (!this.playing || !this.ctx) return;
     const song = MELODIES[this.song];
     const beat = 60 / song.bpm;
+    const now = this.ctx.currentTime;
     // 定期清理已响过的记录，避免数组无限增长
     if (this.pending.length > 64) {
-      this.pending = this.pending.filter(p => p.time > this.ctx.currentTime);
+      this.pending = this.pending.filter(p => p.time > now);
     }
-    while (this.nextTime < this.ctx.currentTime + 0.35) {
+    // 后台标签页的 setInterval 会被节流，累积的调度时间可能落后数秒；
+    // 直接跳过错过的音符，避免回到前台瞬间一次性爆发一整段旋律
+    if (this.nextTime < now) {
+      while (this.nextTime < now) {
+        const [, beats] = song.notes[this.step % song.notes.length];
+        this.nextTime += beats * beat;
+        this.step++;
+      }
+    }
+    while (this.nextTime < now + 0.35) {
       const [midi, beats] = song.notes[this.step % song.notes.length];
       const t = this.nextTime;
       this.pending.push({ out: this._strike(midiToFreq(midi), t, beats * beat, 1), time: t });
@@ -140,6 +152,12 @@ export class MusicBox {
     if (!this.ctx) return false;
     // 已在播放时重复调用（如解锁与前后台切换竞态）不再重置调度时间，避免音符堆叠
     if (this.playing) return true;
+    if (this._starting) return this._starting;
+    this._starting = this._doStart().finally(() => { this._starting = null; });
+    return this._starting;
+  }
+
+  async _doStart() {
     if (this.ctx.state === 'suspended') {
       // 无手势时部分浏览器的 resume() 会一直 pending，加超时避免挂起
       try {
