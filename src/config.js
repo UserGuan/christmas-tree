@@ -96,5 +96,6 @@ export function buildWishHash(message, from) {
   const p = new URLSearchParams();
   if (message) p.set('wish', message);
   if (from) p.set('from', from);
-  return '#' + p.toString();
+  const s = p.toString();
+  return s ? '#' + s : '';
 }
