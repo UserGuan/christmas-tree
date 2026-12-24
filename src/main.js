@@ -22,12 +22,29 @@ const smooth = (t, a, b) => {
 
 const params = new URLSearchParams(location.search);
 let themeKey = THEMES[params.get('theme')] ? params.get('theme') : 'rose';
-let qualityKey = QUALITY[params.get('quality')] ? params.get('quality') : 'high';
-let currentTheme = THEMES[themeKey];
-let quality = QUALITY[qualityKey];
-const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 let portrait = innerWidth / innerHeight < 0.85;
 let lookTargetY = portrait ? 3.9 : 4.9;
+
+// 未通过 URL 显式指定时，按屏幕尺寸与设备能力挑选合适的默认画质
+function detectQuality() {
+  const requested = params.get('quality');
+  if (QUALITY[requested]) return requested;
+  const smallScreen = Math.min(innerWidth, innerHeight) < 700;
+  const cores = navigator.hardwareConcurrency || 8;
+  const memory = navigator.deviceMemory || 8;
+  const weakDevice = cores <= 4 || memory <= 4;
+  if (smallScreen && weakDevice) return 'low';
+  if (smallScreen || portrait || weakDevice) return 'medium';
+  return 'high';
+}
+let qualityKey = detectQuality();
+let currentTheme = THEMES[themeKey];
+let quality = QUALITY[qualityKey];
+
+// 减少动态效果：统一的时间缩放覆盖雪花 / 花瓣 / 光带 / 星尘 / 天空 / 灯光等全部 shader
+const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+const reducedMotion = motionQuery.matches;
+let motionScale = reducedMotion ? 0.18 : 1;
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(currentTheme.fog, 0.012);
@@ -57,9 +74,18 @@ controls.minDistance = 7;
 controls.maxDistance = 42;
 controls.minPolarAngle = 0.28;
 controls.maxPolarAngle = 1.52;
-controls.autoRotate = true;
+controls.autoRotate = !reducedMotion;
 controls.autoRotateSpeed = reducedMotion ? 0.15 : 0.42;
 controls.enabled = false;
+$('autorotate').classList.toggle('on', controls.autoRotate);
+
+// 系统偏好在运行中被修改时即时生效
+function onMotionPreferenceChange(e) {
+  motionScale = e.matches ? 0.18 : 1;
+  controls.autoRotateSpeed = e.matches ? 0.15 : 0.42;
+}
+if (motionQuery.addEventListener) motionQuery.addEventListener('change', onMotionPreferenceChange);
+else if (motionQuery.addListener) motionQuery.addListener(onMotionPreferenceChange);
 
 // ---------- 天空与灯光 ----------
 const skyMat = new THREE.ShaderMaterial({
@@ -105,6 +131,29 @@ function initComposer() {
   composer.addPass(gradePass);
 }
 initComposer();
+
+// ---------- WebGL 上下文丢失恢复 ----------
+// 移动设备切后台、显卡驱动重置等情况下上下文可能被系统回收，需阻止默认行为并重建后期链路
+let contextLost = false;
+const loadingText = $('loading').querySelector('p');
+renderer.domElement.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+  contextLost = true;
+  loadingText.textContent = '正在重新点亮星光…';
+  $('loading').classList.remove('done');
+}, false);
+renderer.domElement.addEventListener('webglcontextrestored', () => {
+  // Three.js 会自行重建材质 / 几何体等内部资源；EffectComposer 的渲染目标需重新创建
+  initComposer();
+  composer.setPixelRatio(Math.min(devicePixelRatio, quality.dpr));
+  composer.setSize(innerWidth, innerHeight);
+  if (bloomPass) bloomPass.strength = quality.bloom;
+  clock.getDelta(); // 丢弃丢失期间累积的时间，避免恢复瞬间动画跳变
+  contextLost = false;
+  $('loading').classList.add('done');
+  loadingText.textContent = '正在点亮星光…';
+  toast('画面已恢复 ✨');
+}, false);
 
 // ---------- 开场时间线 ----------
 const INTRO_DURATION = reducedMotion ? 2.0 : 7.4;
@@ -442,7 +491,8 @@ addEventListener('resize', onResize);
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.06);
-  elapsed += dt;
+  if (contextLost) return;
+  elapsed += dt * motionScale;
   if (!introDone) {
     introTime += dt;
     if (introTime >= INTRO_DURATION) finishIntro();
