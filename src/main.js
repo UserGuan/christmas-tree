@@ -66,7 +66,7 @@ const renderer = new THREE.WebGLRenderer({
   antialias: true,
   alpha: false,
   powerPreference: 'high-performance',
-  preserveDrawingBuffer: true,
+  // 不常开 preserveDrawingBuffer（拖累渲染性能）；截图在渲染帧内同步拷贝
 });
 renderer.setSize(innerWidth, innerHeight);
 renderer.setPixelRatio(Math.min(devicePixelRatio, quality.dpr));
@@ -223,6 +223,8 @@ function applyWish(message, from, updateHash = true) {
     l2.textContent = DEFAULT_WISH.line2;
     badge.classList.add('hidden');
   }
+  // 长祝福时收敛标题与间距，避免竖屏把文字区顶到画面上部
+  $('greeting').dataset.wish = message.length > 72 ? 'long' : message.length > 34 ? 'medium' : 'short';
   if (updateHash) {
     history.replaceState(null, '', location.pathname + location.search + buildWishHash(message, from));
   }
@@ -390,24 +392,53 @@ $('panel-toggle').addEventListener('click', () => {
 $('panel').classList.add('collapsed');
 $('panel-toggle').setAttribute('aria-expanded', 'false');
 
-// 许愿对话框
+// 许愿对话框：焦点陷阱 + 关闭后焦点归位
+const wishDialog = $('wish-dialog');
+const FOCUSABLE = 'button, input, textarea, select, a[href], [tabindex]:not([tabindex="-1"])';
+let wishTrigger = null;
+
 function openWish() {
-  $('wish-dialog').classList.remove('hidden');
+  wishTrigger = document.activeElement;
+  wishDialog.classList.remove('hidden');
   $('wish-message').value = currentWish.message;
   $('wish-from').value = currentWish.from;
   setTimeout(() => $('wish-message').focus(), 60);
 }
+function closeWish() {
+  if (wishDialog.classList.contains('hidden')) return;
+  wishDialog.classList.add('hidden');
+  const isVisible = (el) => el && el.isConnected && el.offsetParent !== null &&
+    getComputedStyle(el).visibility !== 'hidden';
+  // 触发按钮可能在收起的控制台里（visibility 过渡未必已结束），此时回退到祝福区的许愿按钮
+  const inCollapsedPanel = wishTrigger && wishTrigger.closest &&
+    wishTrigger.closest('#panel') && $('panel').classList.contains('collapsed');
+  const target = inCollapsedPanel ? $('wish-open')
+    : (isVisible(wishTrigger) ? wishTrigger : $('wish-open'));
+  if (isVisible(target)) target.focus({ preventScroll: true });
+  wishTrigger = null;
+}
+function trapWishFocus(e) {
+  if (wishDialog.classList.contains('hidden')) return;
+  if (e.key === 'Escape') { e.preventDefault(); closeWish(); return; }
+  if (e.key !== 'Tab') return;
+  const nodes = [...wishDialog.querySelectorAll(FOCUSABLE)]
+    .filter(n => !n.disabled && n.offsetParent !== null);
+  if (!nodes.length) return;
+  const first = nodes[0], last = nodes[nodes.length - 1];
+  const active = document.activeElement;
+  if (e.shiftKey && (active === first || !wishDialog.contains(active))) {
+    e.preventDefault(); last.focus();
+  } else if (!e.shiftKey && (active === last || !wishDialog.contains(active))) {
+    e.preventDefault(); first.focus();
+  }
+}
 $('wish-open').addEventListener('click', openWish);
 $('wish-open-2').addEventListener('click', openWish);
-$('wish-close').addEventListener('click', () => $('wish-dialog').classList.add('hidden'));
-$('wish-dialog').addEventListener('click', (e) => {
-  if (e.target === $('wish-dialog')) $('wish-dialog').classList.add('hidden');
+$('wish-close').addEventListener('click', closeWish);
+wishDialog.addEventListener('click', (e) => {
+  if (e.target === wishDialog) closeWish();
 });
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !$('wish-dialog').classList.contains('hidden')) {
-    $('wish-dialog').classList.add('hidden');
-  }
-});
+document.addEventListener('keydown', trapWishFocus);
 $('wish-form').addEventListener('submit', (e) => {
   e.preventDefault();
   const msg = $('wish-message').value.trim().slice(0, 120);
@@ -415,7 +446,7 @@ $('wish-form').addEventListener('submit', (e) => {
   applyWish(msg, from);
   particles.triggerBurst(new THREE.Vector3(0, 6.4, 0), elapsed);
   music.chime();
-  $('wish-dialog').classList.add('hidden');
+  closeWish();
   toast(msg ? '心愿已点亮，祝福链接已生成 ✨' : '已恢复默认祝福');
 });
 $('copy-link').addEventListener('click', async () => {
@@ -452,8 +483,14 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
   }
 });
 
-// 截图保存
+// 截图保存：在 composer.render() 的同一帧同步拷贝画面，无需常开 preserveDrawingBuffer
+let captureRequested = false;
 $('shot').addEventListener('click', () => {
+  if (contextLost) { toast('画面恢复后再截图'); return; }
+  captureRequested = true;
+});
+
+function composeScreenshot() {
   const w = renderer.domElement.width;
   const h = renderer.domElement.height;
   const out = document.createElement('canvas');
@@ -473,8 +510,15 @@ $('shot').addEventListener('click', () => {
   ctx.fillStyle = '#fff4f8';
   ctx.font = 'italic 64px "Brush Script MT", "Segoe Script", cursive';
   ctx.fillText('Merry Christmas', W - 80, H - 190);
-  ctx.font = '26px "Songti SC", "Noto Serif SC", serif';
-  ctx.fillText($('wish-line1').textContent, W - 80, H - 130);
+  // 超长祝福自动缩小字号，避免文字溢出到树体上
+  const wishText = $('wish-line1').textContent;
+  let wishSize = 26;
+  ctx.font = wishSize + 'px "Songti SC", "Noto Serif SC", serif';
+  while (ctx.measureText(wishText).width > W * 0.46 && wishSize > 14) {
+    wishSize -= 2;
+    ctx.font = wishSize + 'px "Songti SC", "Noto Serif SC", serif';
+  }
+  ctx.fillText(wishText, W - 80, H - 130);
   ctx.font = '20px Georgia, serif';
   ctx.fillStyle = 'rgba(255,255,255,0.8)';
   ctx.fillText($('wish-line2').textContent, W - 80, H - 92);
@@ -484,7 +528,7 @@ $('shot').addEventListener('click', () => {
   a.href = out.toDataURL('image/png');
   a.click();
   toast('圣诞树截图已保存');
-});
+}
 
 // ---------- 自适应 ----------
 function onResize() {
@@ -536,6 +580,11 @@ function animate() {
   particles.update(elapsed, state, pr);
   gradePass.uniforms.uTime.value = elapsed;
   composer.render();
+  // 与渲染处于同一任务，drawing buffer 尚未被合成器清空，可直接拷贝
+  if (captureRequested) {
+    captureRequested = false;
+    composeScreenshot();
+  }
 }
 
 $('loading').classList.add('done');
