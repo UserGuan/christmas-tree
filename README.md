@@ -23,7 +23,8 @@
 | 光影 | UnrealBloom 泛光 + 胶片颗粒 / 暗角 / 色差后期，4 套主题可切换 |
 | 声音 | Web Audio 实时合成的八音盒《Jingle Bells》《Silent Night》 |
 | 互动 | 许愿烟花、点击树顶星触发星光、祝福链接分享、高清截图 |
-| 适配 | 桌面 / 手机竖屏自适应，三档画质，支持减少动态效果 |
+| 适配 | 桌面 / 手机竖屏自适应，三档画质并按设备自动选档，完整支持 `prefers-reduced-motion`，WebGL 上下文丢失可自动恢复 |
+| 离线 | 字体与 Three.js 全部本地化，页面不发起任何外网请求 |
 
 ## 🎁 功能一览
 
@@ -69,8 +70,7 @@ npx serve .
    - Branch 选择 `main`、文件夹选择 `/ (root)`，点击 Save
 4. 等待约 1 分钟，即可通过 `https://<你的用户名>.github.io/christmas-tree/` 在外网访问。
 
-> 项目已包含 `.nojekyll`，所有 Three.js 模块都在 `vendor/` 中，不依赖任何 CDN 或构建工具。
-> `index.html` 中的 Google Fonts 仅用于增强花体字效果，加载失败时会自动回退到系统手写字体，不影响渲染；若需完全离线可删除那两行 `<link>`。
+> 项目已包含 `.nojekyll`，Three.js 模块与花体字都在 `vendor/` 中，**零外网请求、零构建、零 CDN**。中文使用系统衬线字体栈，无需下载字体文件。
 
 ## ⚙️ 自定义
 
@@ -79,6 +79,8 @@ npx serve .
 - **换音乐**：编辑 `src/audio.js` 中的 `MELODIES`（MIDI 音高 + 拍数）
 - **调树形与开场节奏**：`src/config.js` 的 `TREE`、`src/main.js` 的 `INTRO_DURATION`
 - **通过 URL 预设**：`?theme=emerald&quality=high#wish=祝圣诞快乐&from=小明`
+- **画质选档**：不带 `quality` 参数时，会依据屏幕短边、CPU 核心数与内存自动选「高 / 中 / 低」；小屏或低性能设备默认「中」，小屏且低性能为「低」。带参数时以参数为准
+- **减少动态效果**：系统开启「减少动态效果」后，开场缩短、自转放慢，雪花 / 花瓣 / 光带 / 星尘 / 闪烁等全部动画统一降速，UI 过渡同步收敛；运行中修改系统设置也会即时生效
 
 ## 📁 目录结构
 
@@ -95,12 +97,14 @@ christmas-tree/
 │   ├── particles.js      # 星尘、雪花、花瓣、深空星点、能量环、烟花
 │   ├── audio.js          # Web Audio 八音盒合成器
 │   └── main.js           # 场景、后期处理、开场时间线与交互
-└── vendor/               # 本地化的 Three.js 0.170.0 及所需插件
+└── vendor/               # 本地化的 Three.js 0.170.0、所需插件与花体字体
+    ├── fonts/            # Great Vibes (latin) woff2
+    └── addons/           # 后期处理与控制器模块
 ```
 
 ## 🧩 兼容性
 
-支持 Chrome / Edge / Safari / Firefox 等现代浏览器（需 WebGL2 与 ES Module + importmap）。移动端建议选择「中」或「低」画质以获得更流畅帧率。
+支持 Chrome / Edge / Safari / Firefox 等现代浏览器（需 WebGL2 与 ES Module + importmap）。移动端会自动选择「中」或「低」画质，也可在控制台手动切换；上下文被系统回收后会自动重建后期链路并恢复画面。
 
 ## 📄 License
 
