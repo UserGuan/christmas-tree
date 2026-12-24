@@ -144,7 +144,7 @@ export const snowFragment = /* glsl */ `
   void main() {
     float d = length(gl_PointCoord - 0.5);
     if (d > 0.5) discard;
-    float a = smoothstep(0.5, 0.05, d) * vAlpha;
+    float a = (1.0 - smoothstep(0.05, 0.5, d)) * vAlpha;
     gl_FragColor = vec4(uColor, a);
   }
 `;
@@ -312,7 +312,7 @@ export const petalVertex = /* glsl */ `
     vec3 world = center + right * q.x + up * q.y;
     vUv = uv;
     vTint = aTint;
-    vFade = smoothstep(0.15, 0.9, uProgress) * smoothstep(0.0, 1.2, y) * smoothstep(11.5, 9.0, y);
+    vFade = smoothstep(0.15, 0.9, uProgress) * smoothstep(0.0, 1.2, y) * (1.0 - smoothstep(9.0, 11.5, y));
     gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
   }
 `;
@@ -325,8 +325,8 @@ export const petalFragment = /* glsl */ `
     vec2 p = vUv * 2.0 - 1.0;
     // 花瓣形状：两端尖、中间宽、略弯
     float width = sin(p.y * 3.14159) * 0.62;
-    float shape = smoothstep(width + 0.06, width - 0.08, abs(p.x + p.y * p.y * 0.18));
-    shape *= smoothstep(1.0, 0.72, abs(p.y));
+    float shape = 1.0 - smoothstep(width - 0.08, width + 0.06, abs(p.x + p.y * p.y * 0.18));
+    shape *= 1.0 - smoothstep(0.72, 1.0, abs(p.y));
     if (shape < 0.01) discard;
     float gloss = 0.45 + 0.55 * (1.0 - abs(p.x));
     gl_FragColor = vec4(vTint * gloss * 1.05, shape * shape * 0.42 * vFade);
