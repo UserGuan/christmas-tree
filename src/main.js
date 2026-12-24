@@ -178,16 +178,25 @@ function applyTheme(key) {
   });
 }
 applyTheme(themeKey);
+document.querySelectorAll('[data-quality]').forEach(b => {
+  b.classList.toggle('active', b.dataset.quality === qualityKey);
+});
 
 // ---------- 画质切换 ----------
 function applyQuality(key) {
   if (!QUALITY[key]) return;
   qualityKey = key;
   quality = QUALITY[key];
-  renderer.setPixelRatio(Math.min(devicePixelRatio, quality.dpr));
+  const dpr = Math.min(devicePixelRatio, quality.dpr);
+  renderer.setPixelRatio(dpr);
+  composer.setPixelRatio(dpr);
   scene.remove(tree.group, particles.group);
-  tree.group.traverse(o => { if (o.geometry) o.geometry.dispose(); });
-  particles.group.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+  [tree.group, particles.group].forEach(root => root.traverse(o => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) {
+      (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose());
+    }
+  }));
   tree = createTree(currentTheme, quality);
   particles = createParticles(currentTheme, quality);
   scene.add(tree.group, particles.group);
@@ -265,6 +274,24 @@ $('music-toggle').addEventListener('click', async () => {
   }
 });
 $('song-select').addEventListener('change', (e) => music.setSong(e.target.value));
+
+// 切到后台时暂停八音盒，回到前台自动恢复（手动静音时不恢复）
+let suspendedByVisibility = false;
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden) {
+    if (music.playing) {
+      music.stop();
+      suspendedByVisibility = true;
+    }
+  } else if (suspendedByVisibility && !userMuted) {
+    suspendedByVisibility = false;
+    const ok = await music.start();
+    musicOn = ok;
+    syncMusicUI();
+  } else {
+    suspendedByVisibility = false;
+  }
+});
 document.querySelectorAll('[data-theme]').forEach(b => {
   b.addEventListener('click', () => applyTheme(b.dataset.theme));
 });
@@ -305,6 +332,11 @@ $('wish-open-2').addEventListener('click', openWish);
 $('wish-close').addEventListener('click', () => $('wish-dialog').classList.add('hidden'));
 $('wish-dialog').addEventListener('click', (e) => {
   if (e.target === $('wish-dialog')) $('wish-dialog').classList.add('hidden');
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !$('wish-dialog').classList.contains('hidden')) {
+    $('wish-dialog').classList.add('hidden');
+  }
 });
 $('wish-form').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -390,8 +422,8 @@ function onResize() {
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
+  composer.setPixelRatio(Math.min(devicePixelRatio, quality.dpr));
   composer.setSize(w, h);
-  bloomPass.setSize(w, h);
   const nowPortrait = w / h < 0.85;
   if (nowPortrait !== portrait) {
     portrait = nowPortrait;
