@@ -264,7 +264,6 @@ export function createParticles(theme, quality) {
   const burst = new THREE.Points(burstGeo, burstMat);
   burst.frustumCulled = false;
   group.add(burst);
-  let burstCursor = 0;
   let currentTheme = theme;
 
   function triggerBurst(origin, now) {
@@ -273,8 +272,7 @@ export function createParticles(theme, quality) {
       new THREE.Color(currentTheme.secondary),
       new THREE.Color(currentTheme.accent),
     ];
-    for (let k = 0; k < burstSize; k++) {
-      const i = (burstCursor + k) % burstSize;
+    for (let i = 0; i < burstSize; i++) {
       const theta = rnd() * Math.PI * 2;
       const phi = Math.acos(2 * rnd() - 1);
       const speed = 1.6 + rnd() * 4.8;
@@ -290,7 +288,6 @@ export function createParticles(theme, quality) {
       burstCol[i * 3 + 2] = c.b;
       burstBirth[i] = now + rnd() * 0.12;
     }
-    burstCursor = (burstCursor + burstSize) % burstSize;
     burstGeo.attributes.position.needsUpdate = true;
     burstGeo.attributes.aVelocity.needsUpdate = true;
     burstGeo.attributes.aColor.needsUpdate = true;
