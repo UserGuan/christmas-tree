@@ -64,6 +64,7 @@ button { cursor: pointer; }
   position: fixed; z-index: 10; left: clamp(28px, 5.5vw, 92px); top: 50%;
   transform: translateY(-46%) translateX(-18px);
   width: min(420px, 38vw); text-align: left;
+  max-height: 86vh; overflow-y: auto; scrollbar-width: none;
   opacity: 0; pointer-events: none;
   transition: opacity 1.4s ease, transform 1.4s cubic-bezier(.2,.8,.2,1);
 }
@@ -84,7 +85,17 @@ button { cursor: pointer; }
 }
 .divider span { display: block; width: 56px; height: 1px; background: linear-gradient(90deg, var(--accent), transparent); }
 .divider span:first-child { width: 22px; opacity: 0.45; }
-.wish-line1 { font-size: clamp(15px, 1.35vw, 19px); line-height: 1.85; letter-spacing: 0.08em; margin: 0; color: #fdf3f8; }
+.wish-line1 {
+  font-size: clamp(15px, 1.35vw, 19px); line-height: 1.85; letter-spacing: 0.08em;
+  margin: 0; color: #fdf3f8;
+  overflow-wrap: anywhere; max-height: 7.4em; overflow: hidden;
+}
+/* 超长祝福：缩小字号、限制 4 行并柔和淡出，避免竖屏文字区顶到花体标题 */
+.greeting[data-wish="long"] .wish-line1 {
+  font-size: clamp(13px, 1.1vw, 16px); line-height: 1.7; max-height: 6.8em;
+  -webkit-mask-image: linear-gradient(to bottom, #000 82%, transparent);
+  mask-image: linear-gradient(to bottom, #000 82%, transparent);
+}
 .wish-line2 { font-size: 13px; line-height: 1.7; letter-spacing: 0.06em; margin: 8px 0 0; color: var(--muted); font-family: Georgia, serif; font-style: italic; }
 .wish-badge {
   display: inline-block; margin-top: 14px; padding: 4px 12px; border-radius: 999px;
@@ -223,10 +234,17 @@ button { cursor: pointer; }
   .greeting {
     right: 0; left: 0; top: auto; bottom: 0; width: auto; text-align: center;
     transform: translateY(14px);
-    padding: 54px 20px 26px;
+    padding: 54px 20px 26px; max-height: 70vh; overflow-y: auto;
+    scrollbar-width: none;
     background: linear-gradient(to top, rgba(5, 1, 9, 0.94) 0%, rgba(5, 1, 9, 0.76) 58%, rgba(5, 1, 9, 0) 100%);
   }
+  .greeting::-webkit-scrollbar { display: none; }
   .greeting.visible { transform: translateY(0); }
+  .greeting[data-wish="long"] { padding-top: 32px; }
+  .greeting[data-wish="long"] h1 { font-size: 40px; }
+  .greeting[data-wish="long"] .divider { margin: 8px 0 12px; }
+  .greeting[data-wish="long"] .wish-badge { margin-top: 8px; }
+  .greeting[data-wish="long"] .greeting-actions { margin-top: 12px; }
   .divider { justify-content: center; }
   .divider span:first-child { transform: scaleX(-1); }
   .greeting h1 { font-size: 48px; }
