@@ -13,6 +13,16 @@ import { createParticles } from './particles.js';
 import { MusicBox } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
+
+// WebGL2 不可用时给出明确提示，避免页面永久停留在加载遮罩
+(function ensureWebGL2() {
+  try {
+    if (document.createElement('canvas').getContext('webgl2')) return;
+  } catch { /* 检测异常统一走下方提示 */ }
+  $('loading').querySelector('p').textContent = '当前浏览器未启用 WebGL2，请更新浏览器或开启硬件加速后重试';
+  throw new Error('WebGL2 is required');
+})();
+
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const ease = (t) => 1 - Math.pow(1 - clamp01(t), 3);
 const smooth = (t, a, b) => {
