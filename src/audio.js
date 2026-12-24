@@ -122,7 +122,7 @@ export class MusicBox {
       try {
         await Promise.race([
           this.ctx.resume(),
-          new Promise((resolve) => setTimeout(resolve, 260)),
+          new Promise((resolve) => setTimeout(resolve, 900)),
         ]);
       } catch { return false; }
     }
