@@ -288,7 +288,8 @@ $('panel-toggle').addEventListener('click', () => {
   panel.classList.toggle('collapsed');
   $('panel-toggle').setAttribute('aria-expanded', String(!panel.classList.contains('collapsed')));
 });
-if (innerWidth < 720) $('panel').classList.add('collapsed');
+$('panel').classList.add('collapsed');
+$('panel-toggle').setAttribute('aria-expanded', 'false');
 
 // 许愿对话框
 function openWish() {
