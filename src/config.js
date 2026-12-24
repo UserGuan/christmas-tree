@@ -79,7 +79,8 @@ export const DEFAULT_WISH = {
 
 export function readWishFromURL() {
   try {
-    const hash = decodeURIComponent(location.hash.replace(/^#/, ''));
+    // URLSearchParams 自身会解码一次，切勿先 decodeURIComponent，否则祝福语中的 & / % 会被二次解析破坏
+    const hash = location.hash.replace(/^#/, '');
     if (!hash) return null;
     const params = new URLSearchParams(hash);
     const message = params.get('wish');
